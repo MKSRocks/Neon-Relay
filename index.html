@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neon Relay • MKS Entertainment</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 50% 35%,#152944,#080b19 70%);color:#e7faff;font:16px system-ui;min-height:100svh;display:grid;place-items:center}
+main{width:min(90vw,490px);padding:24px 0}
+small,header,button{font: bold 13px monospace;letter-spacing:2px;color:#67f9db}
+h1{font-size:clamp(38px,10vw,72px);letter-spacing:-.065em;margin:6px 0;line-height:1}
+em{color:#74ffe0;font-style:normal}
+p{color:#b8c8e1;line-height:1.5;margin:14px 0}
+header,footer{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#board{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;margin:16px 0;background:#080d1b;padding:12px;border:1px solid #354464;border-radius:22px}
+button{cursor:pointer;border:1px solid #385170;border-radius:12px;background:#17243b;padding:13px;touch-action:manipulation}
+#board button{aspect-ratio:1;padding:0;display:grid;place-items:center;transition:background .14s,transform .14s}
+#board button:before{content:"";width:35%;height:35%;border:3px solid #445b7a;border-radius:50%}
+#board [aria-pressed=true]{background:#4df6ce;box-shadow:0 0 18px #19ffd533,inset 0 0 15px #e2fff8}
+#board [aria-pressed=true]:before{border-color:#063e45;background:#075e64;border-radius:25%;transform:rotate(45deg)}
+button:active{transform:scale(.92)}
+button:focus-visible,button:hover{outline:2px solid #ffae67}
+button:disabled{opacity:.4;cursor:default}
+#hint{background:#ffbe83;color:#271634;flex:1}
+#board .target{outline:4px solid #ffae67;outline-offset:-4px}
+#status{min-height:3em;font-size:14px}
+</style>
+<main><small>MKS ENTERTAINMENT &nbsp; / &nbsp; ARCADE 01</small>
+<h1>NEON <em>RELAY</em></h1>
+<p>Light every relay. Tap a tile to flip it and its neighbours above, below, left and right.</p>
+<header><span id="level"></span><span id="moves"></span></header>
+<div id="board" aria-label="Relay grid"></div>
+<footer><button id="undo">UNDO</button><button id="reset">RESET</button><button id="hint">HINT</button></footer>
+<p id="status" role="status"></p></main>
+<script>
+'use strict';
+const full = (1 << 25) - 1;
+function cross(i) {
+  let mask = 1 << i;
+  if (i >= 5) mask |= 1 << (i-5);
+  if (i < 20) mask |= 1 << (i+5);
+  if (i % 5) mask |= 1 << (i-1);
+  if (i % 5 < 4) mask |= 1 << (i+1);
+  return mask;
+}
+const stages = [[12],[6,18],[2,15,23],[4,7,16,22],[0,9,12,17,20],
+ [1,5,7,13,19,22],[3,6,8,10,14,17,21],[0,2,8,11,12,16,20,24]];
+const $ = id => document.getElementById(id);
+let level = 0, lights, remaining, historyStack;
+const cells = Array.from({length:25},(_,i)=>{
+  const tile = document.createElement('button');
+  tile.setAttribute('aria-label','Row '+(1+Math.floor(i/5))+', column '+(1+i%5));
+  tile.onclick = () => {
+    if (lights === full) return;
+    historyStack.push(i);
+    flip(i);
+    render();
+  };
+  $('board').append(tile);
+  return tile;
+});
+// XOR toggles commute. Remaining press parity gives a valid solution after any move.
+function flip(i) {
+  lights ^= cross(i);
+  remaining ^= 1 << i;
+}
+function reset() {
+  lights = full;
+  remaining = 0;
+  historyStack = [];
+  stages[level].forEach(flip);
+  render();
+}
+function render() {
+  const won = lights === full;
+  cells.forEach((tile,i)=>{
+    tile.setAttribute('aria-pressed',String(Boolean(lights & (1 << i))));
+    tile.classList.remove('target');
+  });
+  $('level').textContent = 'STAGE 0'+(level+1)+' / 08';
+  $('moves').textContent = historyStack.length+' MOVES';
+  $('undo').disabled = !historyStack.length;
+  $('hint').textContent = won ? (level === stages.length-1 ? 'REPLAY' : 'NEXT →') : 'HINT';
+  $('status').textContent = won ? (level === stages.length-1 ? 'Network restored. All eight stages complete!' : 'Signal restored. Ready for the next stage.') : 'Diamonds are powered. Rings are offline.';
+}
+$('reset').onclick = reset;
+$('undo').onclick = () => {
+  if (historyStack.length) flip(historyStack.pop());
+  render();
+};
+$('hint').onclick = () => {
+  if (lights === full) {
+    level = (level+1)%stages.length;
+    reset();
+    return;
+  }
+  const i = 31-Math.clz32(remaining);
+  cells[i].classList.add('target');
+  $('status').textContent = 'Try row '+(1+Math.floor(i/5))+', column '+(1+i%5)+'.';
+};
+reset();
+</script></html>
